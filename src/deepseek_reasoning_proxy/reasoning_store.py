@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
 from deepseek_reasoning_proxy.config import settings
+from deepseek_reasoning_proxy.normalize import normalize_assistant_message
 from deepseek_reasoning_proxy.ttl_cache import TTLCache
 
 
@@ -16,15 +17,8 @@ def _stable_json_for_fingerprint(obj: Any) -> str:
 
 
 def message_content_fingerprint(message: Dict[str, Any]) -> str:
-    """
-    Fingerprint an assistant message for caching. Uses content + tool_calls if present.
-    """
-    payload = {
-        "role": message.get("role"),
-        "content": message.get("content"),
-        "tool_calls": message.get("tool_calls"),
-        "function_call": message.get("function_call"),
-    }
+    """Fingerprint using normalized assistant fields (null/empty/tool_calls aligned)."""
+    payload = normalize_assistant_message(message)
     raw = _stable_json_for_fingerprint(payload)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
@@ -104,7 +98,8 @@ class ReasoningStore:
         message: Dict[str, Any],
         reasoning_content: Optional[str],
     ) -> None:
-        fp = message_content_fingerprint(message)
+        norm = normalize_assistant_message(message)
+        fp = message_content_fingerprint(norm)
         rc = reasoning_content if reasoning_content is not None else ""
         self._by_fingerprint.set(fp, rc)
 

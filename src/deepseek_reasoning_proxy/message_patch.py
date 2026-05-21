@@ -5,22 +5,43 @@ import logging
 from typing import Any, Dict, List, Optional, Tuple
 
 from deepseek_reasoning_proxy.config import settings
+from deepseek_reasoning_proxy.normalize import normalize_assistant_message
 from deepseek_reasoning_proxy.reasoning_store import ReasoningStore, message_content_fingerprint
 
 log = logging.getLogger(__name__)
 
 
-def _has_nonempty_reasoning(message: Dict[str, Any]) -> bool:
-    rc = message.get("reasoning_content", None)
-    if rc is None:
-        return False
-    if isinstance(rc, str):
+def assistant_had_tool_calls(message: Dict[str, Any]) -> bool:
+    if message.get("function_call"):
         return True
-    return bool(rc)
+    tcs = message.get("tool_calls")
+    return isinstance(tcs, list) and len(tcs) > 0
 
 
-def count_assistant_messages(messages: List[Dict[str, Any]]) -> int:
-    return sum(1 for m in messages if m.get("role") == "assistant")
+def _reasoning_field_absent(message: Dict[str, Any]) -> bool:
+    return "reasoning_content" not in message or message.get("reasoning_content") is None
+
+
+def _reasoning_field_empty(message: Dict[str, Any]) -> bool:
+    rc = message.get("reasoning_content")
+    return rc is None or (isinstance(rc, str) and rc == "")
+
+
+def needs_reasoning_injection(message: Dict[str, Any]) -> bool:
+    """
+    DeepSeek thinking + tool_calls: prior assistant turns with tool_calls must include
+    reasoning_content on replay. Cursor often omits the key or sends "".
+    """
+    if message.get("role") != "assistant":
+        return False
+
+    if assistant_had_tool_calls(message):
+        return _reasoning_field_absent(message) or _reasoning_field_empty(message)
+
+    if _reasoning_field_absent(message):
+        return settings.inject_empty_reasoning_when_missing
+
+    return False
 
 
 def inject_reasoning_into_messages(
@@ -29,9 +50,6 @@ def inject_reasoning_into_messages(
     session_id: Optional[str],
     store: ReasoningStore,
 ) -> Tuple[List[Dict[str, Any]], int]:
-    """
-    Return (possibly shallow-copied messages, number of injected fields).
-    """
     injected = 0
     assistant_index = 0
     out: List[Dict[str, Any]] = []
@@ -41,7 +59,7 @@ def inject_reasoning_into_messages(
             out.append(msg)
             continue
 
-        if _has_nonempty_reasoning(msg):
+        if not needs_reasoning_injection(msg):
             assistant_index += 1
             out.append(msg)
             continue
@@ -51,7 +69,8 @@ def inject_reasoning_into_messages(
             reasoning = store.get_for_session_index(session_id, assistant_index)
 
         if reasoning is None:
-            reasoning = store.get_for_fingerprint(message_content_fingerprint(msg))
+            fp_msg = normalize_assistant_message(msg)
+            reasoning = store.get_for_fingerprint(message_content_fingerprint(fp_msg))
 
         if reasoning is None and settings.inject_empty_reasoning_when_missing:
             reasoning = ""
@@ -60,13 +79,20 @@ def inject_reasoning_into_messages(
             new_msg = dict(msg)
             new_msg["reasoning_content"] = reasoning
             injected += 1
-            log.debug(
-                "Injected reasoning_content for assistant turn index=%s session=%s",
+            log.info(
+                "Injected reasoning_content (len=%s) assistant_index=%s session=%s tool_calls=%s",
+                len(reasoning),
                 assistant_index,
                 session_id or "-",
+                assistant_had_tool_calls(msg),
             )
             out.append(new_msg)
         else:
+            log.warning(
+                "Missing reasoning_content and no cache hit assistant_index=%s tool_calls=%s",
+                assistant_index,
+                assistant_had_tool_calls(msg),
+            )
             out.append(msg)
 
         assistant_index += 1

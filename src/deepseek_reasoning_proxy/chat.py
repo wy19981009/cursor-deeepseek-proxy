@@ -69,6 +69,11 @@ async def sse_passthrough_and_record(
                     a = acc.setdefault(idx, ChoiceAccumulator())
                     a.apply_delta(delta)
 
+                message = choice.get("message")
+                if isinstance(message, dict) and message.get("role") == "assistant":
+                    a = acc.setdefault(idx, ChoiceAccumulator())
+                    a.apply_delta(message)
+
                 fr = choice.get("finish_reason")
                 if fr and idx not in recorded_choice:
                     recorded_choice.add(idx)

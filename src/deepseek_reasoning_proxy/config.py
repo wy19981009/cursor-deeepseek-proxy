@@ -31,8 +31,8 @@ class Settings(BaseSettings):
     cache_max_entries: int = 100_000
     cache_ttl_seconds: int = 7 * 24 * 60 * 60
 
-    # If true, when reasoning cannot be recovered, inject empty string (may help some gateways; can break others).
-    inject_empty_reasoning_when_missing: bool = False
+    # If true, inject "" when cache misses on non-tool assistant turns (tool-call turns always get injection attempt).
+    inject_empty_reasoning_when_missing: bool = True
 
     log_level: str = "INFO"
 

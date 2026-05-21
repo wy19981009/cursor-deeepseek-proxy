@@ -5,6 +5,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
+from deepseek_reasoning_proxy.normalize import normalize_assistant_message
 from deepseek_reasoning_proxy.reasoning_store import ReasoningStore
 
 log = logging.getLogger(__name__)
@@ -35,8 +36,14 @@ class ChoiceAccumulator:
 
     def apply_delta(self, delta: Dict[str, Any]) -> None:
         rc = delta.get("reasoning_content")
+        if rc is None:
+            rc = delta.get("reasoning")
         if isinstance(rc, str) and rc:
-            self.reasoning_parts.append(rc)
+            # Full assistant `message` chunks (not incremental deltas) replace reasoning.
+            if delta.get("tool_calls") is not None:
+                self.reasoning_parts = [rc]
+            else:
+                self.reasoning_parts.append(rc)
 
         c = delta.get("content")
         if isinstance(c, str) and c:
@@ -68,7 +75,8 @@ class ChoiceAccumulator:
             msg["tool_calls"] = tool_calls
 
         reasoning = "".join(self.reasoning_parts)
-        if reasoning:
+        # Always set when we had tool calls (DeepSeek replay requires the field).
+        if reasoning or tool_calls:
             msg["reasoning_content"] = reasoning
         return msg
 
@@ -102,7 +110,11 @@ def record_from_chat_response_json(data: Any, *, session_id: Optional[str], stor
             reasoning_str = str(rc)
 
         try:
-            store.record_assistant(session_id=session_id, message=msg, reasoning_content=reasoning_str)
+            store.record_assistant(
+                session_id=session_id,
+                message=normalize_assistant_message(msg),
+                reasoning_content=reasoning_str,
+            )
         except Exception:
             log.exception("Failed to record assistant reasoning from JSON response")
 
@@ -122,7 +134,11 @@ def record_from_stream_finish(
         if reasoning is None:
             reasoning = acc.reasoning_joined()
         try:
-            store.record_assistant(session_id=session_id, message=msg, reasoning_content=reasoning)
+            store.record_assistant(
+                session_id=session_id,
+                message=normalize_assistant_message(msg),
+                reasoning_content=reasoning,
+            )
         except Exception:
             log.exception("Failed to record assistant reasoning from stream end")
 

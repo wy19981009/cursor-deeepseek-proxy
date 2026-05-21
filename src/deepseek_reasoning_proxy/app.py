@@ -76,6 +76,8 @@ async def chat_completions(request: Request) -> Response:
     body = await request.body()
     sid = _session_id(request)
     patched = build_patched_body(body, session_id=sid, store=store)
+    if patched != body:
+        log.info("Patched chat/completions request body (%s -> %s bytes)", len(body), len(patched))
 
     url = _upstream_url(request, "/v1/chat/completions")
     headers = build_upstream_headers(request.headers)
