@@ -76,8 +76,17 @@ curl -fsS http://127.0.0.1:18080/healthz
 ## 使用 Docker
 
 ```bash
-docker compose up --build
+docker compose up --build -d
 ```
+
+国内服务器若拉 PyPI 很慢，可指定镜像再构建（示例为清华源）：
+
+```bash
+docker compose build --build-arg PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
+docker compose up -d
+```
+
+依赖版本已写在 `requirements.txt` 中锁定，避免 `pip` 长时间回溯解析失败。
 
 ## 在 Cursor 中指向本代理
 

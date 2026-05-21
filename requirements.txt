@@ -1,5 +1,24 @@
-# Generated for pip users; pyproject.toml is canonical.
-fastapi>=0.115.0
-httpx[http2]>=0.28.0
-uvicorn[standard]>=0.32.0
-pydantic-settings>=2.6.0
+# Pinned for reproducible Docker builds (avoids slow pip backtracking).
+fastapi==0.115.12
+starlette==0.46.2
+uvicorn[standard]==0.34.0
+httpx[http2]==0.28.1
+pydantic-settings==2.7.1
+pydantic==2.10.6
+pydantic-core==2.27.2
+anyio==4.8.0
+certifi==2025.1.31
+click==8.1.8
+h11==0.14.0
+httpcore==1.0.7
+httptools==0.6.4
+python-dotenv==1.0.1
+PyYAML==6.0.2
+typing_extensions==4.12.2
+uvloop==0.21.0
+watchfiles==1.0.4
+websockets==14.2
+h2==4.2.0
+hpack==4.1.0
+hyperframe==6.1.0
+annotated-types==0.7.0
