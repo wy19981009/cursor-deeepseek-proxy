@@ -34,6 +34,12 @@ class Settings(BaseSettings):
     # If true, inject "" when cache misses on non-tool assistant turns (tool-call turns always get injection attempt).
     inject_empty_reasoning_when_missing: bool = True
 
+    # Cursor may attach screenshots as image_url; DeepSeek chat API only accepts text content.
+    strip_multimodal_content: bool = True
+    multimodal_placeholder: str = (
+        "[Image or non-text attachment omitted by proxy — upstream API accepts text only.]"
+    )
+
     log_level: str = "INFO"
 
     # Forward these request header names to upstream (lowercase keys compared case-insensitively).

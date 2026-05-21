@@ -5,6 +5,7 @@ import logging
 from typing import Any, Dict, List, Optional, Tuple
 
 from deepseek_reasoning_proxy.config import settings
+from deepseek_reasoning_proxy.content_sanitize import sanitize_messages_for_upstream
 from deepseek_reasoning_proxy.normalize import normalize_assistant_message
 from deepseek_reasoning_proxy.reasoning_store import ReasoningStore, message_content_fingerprint
 
@@ -115,8 +116,10 @@ def build_patched_body(body: bytes, *, session_id: Optional[str], store: Reasoni
         if isinstance(m, dict):
             normalized.append(m)
 
-    patched, count = inject_reasoning_into_messages(normalized, session_id=session_id, store=store)
-    if count == 0:
+    sanitized, media_converted = sanitize_messages_for_upstream(normalized)
+    patched, inject_count = inject_reasoning_into_messages(sanitized, session_id=session_id, store=store)
+
+    if inject_count == 0 and media_converted == 0:
         return body
 
     data["messages"] = patched

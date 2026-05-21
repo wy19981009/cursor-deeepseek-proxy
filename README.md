@@ -47,6 +47,8 @@
 | `DSP_CACHE_MAX_ENTRIES` | `100000` | 推理缓存最大条数（上限控制） |
 | `DSP_CACHE_TTL_SECONDS` | `604800` | 缓存 TTL（秒） |
 | `DSP_INJECT_EMPTY_REASONING_WHEN_MISSING` | `true` | 非工具轮次缓存未命中时是否注入空字符串；**带 `tool_calls` 的 assistant 轮次在缺字段时总会尝试补全** |
+| `DSP_STRIP_MULTIMODAL_CONTENT` | `true` | 将 Cursor 传来的 `image_url` 等多模态片段转为纯文本（DeepSeek 对话接口不支持图片） |
+| `DSP_MULTIMODAL_PLACEHOLDER` | 见配置默认值 | 替换图片/附件时插入的占位说明文字 |
 | `DSP_EXTRA_UPSTREAM_HEADERS` | `""` | 额外转发到上游的请求头，逗号分隔 |
 | `DSP_CORS_ORIGINS` | `*` | CORS 允许来源（`*` 或逗号分隔多个源） |
 | `DSP_LOG_LEVEL` | `INFO` | 日志级别 |
@@ -143,12 +145,20 @@ server {
 
 （若暂时只用 HTTP 内网调试，可把 `listen` 改为 `80` 并去掉 SSL 相关两行，`proxy_pass` 仍指向本机 `DSP_PORT`。）
 
-## 故障排查（仍报 Missing reasoning_content）
+## 故障排查
 
-1. **确认 Cursor 的 Base URL 指向本代理**（`https://你的域名/v1`），而不是直连 `api.deepseek.com`；否则代理无法记录上一轮 `reasoning_content`。
-2. **工具调用场景**：按 [DeepSeek 思考模式文档](https://api-docs.deepseek.com/guides/thinking_mode)，只要历史里某条 `assistant` 带 `tool_calls`，后续请求必须带回该条的 `reasoning_content`；代理会对这类消息强制补全。
-3. **看容器日志**：出现 `Injected reasoning_content` 表示补全成功；出现 `Missing reasoning_content and no cache hit` 表示该轮对话从未经本代理记录（常见于代理重启、或 Cursor 未走代理）。
-4. 部署新版本后执行：`docker compose up --build -d`，并 `docker compose logs -f` 观察上述日志。
+### `unknown variant image_url, expected text`
+
+Cursor 会把**截图、粘贴图片**放进 `messages[].content` 的 `image_url` 字段；DeepSeek 普通对话 API **只接受纯文本**。代理默认会把图片转成占位说明文字（`DSP_STRIP_MULTIMODAL_CONTENT=true`）。更新代码后重建容器，日志里应出现 `Converted multimodal content to text at messages[...]`。
+
+若你必须让模型「看图」，需要换 DeepSeek 支持视觉的接口/模型，本代理当前只做文本对话兼容。
+
+### `Missing reasoning_content`
+
+1. **确认 Cursor 的 Base URL 指向本代理**（`https://你的域名/v1`），而不是直连 `api.deepseek.com`。
+2. **工具调用场景**：历史里带 `tool_calls` 的 `assistant` 必须带回 `reasoning_content`；代理会尝试补全。
+3. **看容器日志**：`Injected reasoning_content` 为成功；`Missing reasoning_content and no cache hit` 表示缓存未命中（代理重启或未走代理）。
+4. 部署：`docker compose up --build -d`，`docker compose logs -f`。
 
 ## 开发与测试
 
