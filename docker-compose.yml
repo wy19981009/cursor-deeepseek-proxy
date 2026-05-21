@@ -1,0 +1,12 @@
+services:
+  deepseek-reasoning-proxy:
+    build: .
+    ports:
+      - "18080:18080"
+    environment:
+      # DeepSeek official OpenAI-compatible endpoint
+      DSP_UPSTREAM_BASE_URL: https://api.deepseek.com
+      DSP_HOST: 0.0.0.0
+      DSP_PORT: 18080
+      DSP_LOG_LEVEL: INFO
+    restart: unless-stopped
